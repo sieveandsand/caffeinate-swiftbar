@@ -16,16 +16,22 @@
 STATE_DIR="$HOME/Library/Caches/caffeinate-swiftbar"
 PID_FILE="$STATE_DIR/caffeinate.pid"
 
+# Succeed if the given pid is a running caffeinate process.
+is_caffeinate() {
+  local comm
+  comm=$(ps -p "$1" -o comm= 2>/dev/null)
+  [ "${comm##*/}" = "caffeinate" ]
+}
+
 # Print the pid of our running caffeinate, or nothing if it is not running.
 running_pid() {
-  local pid comm
+  local pid
   [ -f "$PID_FILE" ] || return 1
   pid=$(cat "$PID_FILE" 2>/dev/null)
   case "$pid" in
     '' | *[!0-9]*) rm -f "$PID_FILE"; return 1 ;;
   esac
-  comm=$(ps -p "$pid" -o comm= 2>/dev/null)
-  if [ "${comm##*/}" = "caffeinate" ]; then
+  if is_caffeinate "$pid"; then
     echo "$pid"
     return 0
   fi
@@ -34,10 +40,16 @@ running_pid() {
 }
 
 turn_on() {
+  local pid i
   running_pid >/dev/null && return 0
   mkdir -p "$STATE_DIR"
-  nohup /usr/bin/caffeinate -dis </dev/null >/dev/null 2>&1 &
-  echo $! >"$PID_FILE"
+  /usr/bin/caffeinate -dis </dev/null >/dev/null 2>&1 &
+  pid=$!
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    is_caffeinate "$pid" && break
+    sleep 0.1
+  done
+  echo "$pid" >"$PID_FILE"
 }
 
 turn_off() {
